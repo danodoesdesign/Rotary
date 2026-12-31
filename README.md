@@ -2,7 +2,7 @@
   <a href="docs/hero.gif">
     <picture>
       <source media="(prefers-reduced-motion: no-preference)" srcset="docs/hero.gif">
-      <img src="docs/hero.png" width="100%" alt="Simulated audio levels move through the POP Phone meter as Wispr Flow is enabled. No audio was recorded.">
+      <img src="docs/hero.png" width="100%" alt="In Rotary Preview, a simulated Siri Remote slides in beside a Ting FX and shows a Play/Pause press. The microphone levels are simulated.">
     </picture>
   </a>
 </p>
