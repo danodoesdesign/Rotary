@@ -1,16 +1,18 @@
 import AppKit
 import RotaryCore
 
-/// A key combination: modifier flags plus a hardware key code. Adapted from
+/// A key combination: modifier flags plus a hardware key code, or modifiers
+/// alone, which some apps use for push-to-talk. Adapted from
 /// Latte's `KeyboardShortcutSpec`, trimmed to a plain key shortcut — Rotary
 /// has no brightness media keys — but keeping the same encoding, display, and
 /// `from(event:)` recording rules so the recorder field ports unchanged.
 struct KeyboardShortcutSpec: Hashable, Sendable {
-    /// A hardware key code.
-    var keyCode: UInt16
-    /// Raw `NSEvent.ModifierFlags`, restricted to ⌃⌥⇧⌘. The fn bit is ignored
-    /// because macOS sets it for every function and arrow key on its own.
-    var modifiersRawValue: UInt
+    /// A hardware key code, or `nil` for modifiers alone.
+    let keyCode: UInt16?
+    /// Raw `NSEvent.ModifierFlags`, restricted to ⌃⌥⇧⌘. The fn bit only counts
+    /// for modifiers alone, because macOS sets it for every function and arrow
+    /// key on its own.
+    let modifiersRawValue: UInt
 
     static let relevantModifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
     private static let functionKeyCodes: Set<UInt16> = [
@@ -22,6 +24,22 @@ struct KeyboardShortcutSpec: Hashable, Sendable {
         self.modifiersRawValue = modifiers.intersection(Self.relevantModifiers).rawValue
     }
 
+    /// `nil` if there is nothing to press.
+    init?(keyCode: UInt16?, modifiers: NSEvent.ModifierFlags) {
+        if let keyCode {
+            self.init(keyCode: keyCode, modifiers: modifiers)
+        } else {
+            let modifiers = modifiers.intersection(Self.relevantModifiers.union(.function))
+            guard !modifiers.isEmpty else { return nil }
+            self.init(modifiersAlone: modifiers)
+        }
+    }
+
+    private init(modifiersAlone modifiers: NSEvent.ModifierFlags) {
+        keyCode = nil
+        modifiersRawValue = modifiers.rawValue
+    }
+
     var modifiers: NSEvent.ModifierFlags {
         NSEvent.ModifierFlags(rawValue: modifiersRawValue)
     }
@@ -29,31 +47,24 @@ struct KeyboardShortcutSpec: Hashable, Sendable {
     /// The out-of-the-box shortcut sent for the POP Phone button: ⌥⌘P.
     static let defaultButtonShortcut = KeyboardShortcutSpec(keyCode: 35, modifiers: [.command, .option])
 
-    /// Each connection's stock shortcut: Wispr Flow's ⌥⌘P toggle.
-    static func defaultShortcut(for connection: HandsetConnection) -> KeyboardShortcutSpec {
-        switch connection {
-        case .wisprFlow: defaultButtonShortcut
-        }
-    }
-
     // MARK: Persistence
 
     var encoded: String {
-        "\(modifiersRawValue):k\(keyCode)"
+        "\(modifiersRawValue):" + (keyCode.map { "k\($0)" } ?? "m")
     }
 
     init?(encoded: String) {
         let parts = encoded.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2, let raw = UInt(parts[0]) else { return nil }
-        guard parts[1].hasPrefix("k"), let code = UInt16(parts[1].dropFirst()) else { return nil }
-        keyCode = code
-        modifiersRawValue = NSEvent.ModifierFlags(rawValue: raw).intersection(Self.relevantModifiers).rawValue
+        let code = parts[1].hasPrefix("k") ? UInt16(parts[1].dropFirst()) : nil
+        guard code != nil || parts[1] == "m" else { return nil }
+        self.init(keyCode: code, modifiers: NSEvent.ModifierFlags(rawValue: raw))
     }
 
     // MARK: Display
 
     var displayString: String {
-        var text = ""
+        var text = modifiers.contains(.function) ? "fn" : ""
         if modifiers.contains(.control) { text += "⌃" }
         if modifiers.contains(.option) { text += "⌥" }
         if modifiers.contains(.shift) { text += "⇧" }
@@ -62,7 +73,12 @@ struct KeyboardShortcutSpec: Hashable, Sendable {
     }
 
     var keyName: String {
-        Self.keyNames[keyCode] ?? "Key \(keyCode)"
+        keyCode.map { Self.keyNames[$0] ?? RemoteKeyGroup.names[$0] ?? "Key \($0)" } ?? ""
+    }
+
+    /// The keys to press for it.
+    var chord: KeyChord {
+        KeyChord(flags: CGEventFlags(rawValue: UInt64(modifiersRawValue)), key: keyCode)
     }
 
     /// Names for the keys people are likely to record, on a US layout.
@@ -84,12 +100,14 @@ struct KeyboardShortcutSpec: Hashable, Sendable {
     /// The shortcut as Karabiner-Elements names it (`key_code` + modifiers),
     /// or `nil` for a key Rotary doesn't know how to name.
     var karabinerEvent: KarabinerEvent? {
-        guard let code = Self.karabinerKeyCodes[keyCode] else { return nil }
         var names: [String] = []
+        if modifiers.contains(.function) { names.append("fn") }
         if modifiers.contains(.control) { names.append("left_control") }
         if modifiers.contains(.option) { names.append("left_option") }
         if modifiers.contains(.shift) { names.append("left_shift") }
         if modifiers.contains(.command) { names.append("left_command") }
+        // Of modifiers alone, the last is the key.
+        guard let code = keyCode.map({ Self.karabinerKeyCodes[$0] }) ?? names.popLast() else { return nil }
         return .key(code: code, modifiers: names)
     }
 

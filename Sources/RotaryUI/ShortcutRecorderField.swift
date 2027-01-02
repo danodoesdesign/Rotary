@@ -1,63 +1,82 @@
 import AppKit
+import struct BarKit.ShortcutAssignmentRow
 import MenuBarUI
 import SwiftUI
 
 /// Shows a shortcut and records a new one on click: the next key combination
-/// pressed while the menu is open becomes the shortcut. Esc cancels. Adapted
-/// from Latte's `ShortcutRecorderField` (its brightness-media-key handling
-/// dropped, since Rotary records a plain key shortcut).
-struct ShortcutRecorderField: View {
+/// pressed while the menu is open becomes the shortcut, as do modifiers pressed
+/// and let go on their own. Esc cancels. Adapted from Latte's
+/// `ShortcutRecorderField`, without its brightness keys and with a way to have
+/// none.
+struct ShortcutRecorderField<Choices: View>: View {
     let title: String
-    let shortcut: KeyboardShortcutSpec
-    let onChange: (KeyboardShortcutSpec) -> Void
-    /// Lets a global monitor stand aside while keys are being recorded. Rotary
-    /// has none yet (button capture is a later slice); kept for parity so the
-    /// call site does not change when it lands.
-    var onRecordingChanged: (Bool) -> Void = { _ in }
+    let shortcut: KeyboardShortcutSpec?
+    let allowsPlainKey: Bool
+    let unavailable: String?
+    let choices: Choices
+    /// Only one field can record at a time, so whoever shows them keeps track.
+    @Binding var isRecording: Bool
+    /// `nil` when it is cleared.
+    let onChange: (KeyboardShortcutSpec?) -> Void
 
-    @State private var isRecording = false
     @State private var monitor: Any?
+    /// Every modifier held since they were last all up.
+    @State private var held: NSEvent.ModifierFlags = []
+
+    init(
+        title: String, shortcut: KeyboardShortcutSpec?, allowsPlainKey: Bool = false, unavailable: String? = nil,
+        isRecording: Binding<Bool>, onChange: @escaping (KeyboardShortcutSpec?) -> Void,
+        @ViewBuilder choices: () -> Choices = { EmptyView() }
+    ) {
+        self.title = title
+        self.shortcut = shortcut
+        self.allowsPlainKey = allowsPlainKey
+        self.unavailable = unavailable
+        _isRecording = isRecording
+        self.onChange = onChange
+        self.choices = choices()
+    }
 
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer(minLength: 8)
-            Button(action: toggleRecording) {
-                Text(isRecording ? "Press keys…" : shortcut.displayString)
-                    .font(.callout)
-                    .foregroundStyle(isRecording ? Color.accentColor : Color(nsColor: .labelColor))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(MenuTheme.Palette.label(0.08))
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(isRecording ? Color.accentColor : Color.clear, lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(title)
-            .accessibilityValue(isRecording ? "Recording" : shortcut.displayString)
-            .accessibilityHint("Click, then press the new shortcut")
+        ShortcutAssignmentRow(
+            title, value: shortcut?.displayString, unavailable: unavailable,
+            isRecording: $isRecording, clear: { onChange(nil) }
+        ) {
+            choices
         }
-        .onDisappear(perform: stopRecording)
+        .onChange(of: isRecording) { isRecording ? startListening() : stopListening() }
+        .onDisappear {
+            stopListening()
+            isRecording = false
+        }
     }
 
-    private func toggleRecording() {
-        isRecording ? stopRecording() : startRecording()
-    }
-
-    private func startRecording() {
-        isRecording = true
-        onRecordingChanged(true)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+    private func startListening() {
+        stopListening()
+        held = []
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            if event.type == .flagsChanged {
+                let now = event.modifierFlags.intersection([.control, .option, .shift, .command, .function])
+                MainActor.assumeIsolated {
+                    if !now.isEmpty {
+                        held.formUnion(now)
+                    } else if held != .shift, let spec = KeyboardShortcutSpec(keyCode: nil, modifiers: held) {
+                        onChange(spec)
+                        stopRecording()
+                    } else {
+                        held = []
+                    }
+                }
+                return event
+            }
             if event.keyCode == 53 {  // Esc
                 MainActor.assumeIsolated { stopRecording() }
                 return nil
             }
-            guard let spec = KeyboardShortcutSpec.from(event: event) else { return event }
+            let captured = allowsPlainKey && RemoteKeyGroup.names[event.keyCode] != nil
+                ? KeyboardShortcutSpec(keyCode: event.keyCode, modifiers: event.modifierFlags)
+                : KeyboardShortcutSpec.from(event: event)
+            guard let spec = captured else { return event }
             MainActor.assumeIsolated {
                 onChange(spec)
                 stopRecording()
@@ -67,19 +86,22 @@ struct ShortcutRecorderField: View {
     }
 
     private func stopRecording() {
+        stopListening()
+        isRecording = false
+    }
+
+    private func stopListening() {
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
         monitor = nil
-        if isRecording {
-            onRecordingChanged(false)
-        }
-        isRecording = false
     }
 }
 
 #Preview {
-    ShortcutRecorderField(title: "Button shortcut", shortcut: .defaultButtonShortcut) { _ in }
+    @Previewable @State var isRecording = false
+    ShortcutRecorderField(
+        title: "Press to start", shortcut: .defaultButtonShortcut, isRecording: $isRecording, onChange: { _ in })
         .frame(width: MenuTheme.Metrics.width)
         .padding()
 }

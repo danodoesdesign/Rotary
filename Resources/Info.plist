@@ -29,7 +29,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Rotary listens to the POP Phone only while its menu is open, to show the handset's audio level.</string>
+    <string>Rotary listens to the POP Phone while its menu is open, to show its level, and for as long as it is plugged in if you have it mind how long its button is held. It listens to the Ting's adapter for as long as that is plugged in, to tell when you squeeze the Ting. It keeps no sound.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

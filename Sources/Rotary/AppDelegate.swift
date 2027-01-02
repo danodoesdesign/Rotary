@@ -3,7 +3,9 @@ import RotaryUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DeviceStageView.prepare()
         Task {
             await RotaryModel.shared.start()
         }
