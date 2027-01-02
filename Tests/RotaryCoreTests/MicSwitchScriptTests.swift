@@ -17,8 +17,8 @@ struct MicSwitchScriptTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 
         let quoted = "'" + script.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        #expect(MicSwitchScript.shellCommand.hasPrefix("'"), "the installed path is quoted the same way")
-        #expect(MicSwitchScript.shellCommand.contains("Application Support/RotaryReview/switch-mic-to-handset.sh'"))
+        #expect(MicSwitchScript().shellCommand.hasPrefix("'"), "the installed path is quoted the same way")
+        #expect(MicSwitchScript().shellCommand.contains("Application Support/RotaryReview/switch-mic-to-handset.sh'"))
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")

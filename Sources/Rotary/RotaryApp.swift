@@ -1,8 +1,8 @@
+import struct BarKit.MenuViewport
 import MenuBarUI
 import RotaryUI
 import SwiftUI
 
-@main
 @MainActor
 struct RotaryApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -10,7 +10,12 @@ struct RotaryApp: App {
 
     var body: some Scene {
         MenuBarExtra(isInserted: isInserted) {
-            MenuContentView(model: model)
+            MenuViewport {
+                MenuContentView(model: model)
+            }
+            // AppKit otherwise adjusts the offset as the scrollable menu
+            // grows, moving the control under the pointer.
+            .transaction { $0.scrollContentOffsetAdjustmentBehavior = .disabled }
         } label: {
             Label {
                 Text(RotaryAppIdentity.name)

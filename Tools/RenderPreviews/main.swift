@@ -1,4 +1,5 @@
 import AppKit
+import BarKit
 import RotaryUI
 import SwiftUI
 
@@ -14,10 +15,12 @@ NSApplication.shared.setActivationPolicy(.prohibited)
     let host = NSHostingView(
         rootView: MenuContentView(
             model: model,
-            connectionsInitiallyExpanded: state.connectionsExpanded,
-            connectionDetailInitiallyExpanded: state.connectionDetailExpanded,
+            appName: RotaryAppIdentity.name,
+            shortcutsInitiallyExpanded: state.shortcutsExpanded,
             settingsInitiallyExpanded: state.settingsExpanded
-        ))
+        )
+        // An offscreen capture cannot see Metal, so the handset stands still.
+        .environment(\.stillTime, 0))
     let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.appearance = appearance
     let size = host.fittingSize
@@ -60,7 +63,8 @@ NSApplication.shared.setActivationPolicy(.prohibited)
     print("wrote \(name) \(Int(size.width))x\(Int(size.height))")
 }
 
-for state in PreviewState.allCases {
+let selected = Set(CommandLine.arguments.dropFirst(2))
+for state in PreviewState.allCases where selected.isEmpty || selected.contains(state.rawValue) {
     for dark in [true, false] {
         try render(state: state, dark: dark)
     }

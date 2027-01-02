@@ -1,4 +1,5 @@
 import AppKit
+import RotaryCore
 import Testing
 
 @testable import RotaryUI
@@ -15,6 +16,19 @@ struct KeyboardShortcutSpecTests {
                 == .defaultButtonShortcut)
         #expect(KeyboardShortcutSpec(encoded: "garbage") == nil)
         #expect(KeyboardShortcutSpec(encoded: "0:x9") == nil)
+    }
+
+    @Test("Modifiers alone are a shortcut too")
+    func modifiersAlone() throws {
+        let spec = try #require(KeyboardShortcutSpec(keyCode: nil, modifiers: [.control, .option]))
+        #expect(spec.displayString == "⌃⌥")
+        #expect(KeyboardShortcutSpec(encoded: spec.encoded) == spec)
+        #expect(spec.karabinerEvent == .key(code: "left_option", modifiers: ["left_control"]))
+        #expect(spec.chord == KeyChord(flags: [.maskControl, .maskAlternate], key: nil))
+        let fn = try #require(KeyboardShortcutSpec(keyCode: nil, modifiers: .function))
+        #expect(fn.displayString == "fn")
+        #expect(fn.karabinerEvent == .key(code: "fn", modifiers: []))
+        #expect(KeyboardShortcutSpec(keyCode: nil, modifiers: []) == nil)
     }
 
     @Test("Shortcuts translate to Karabiner key codes and modifier names")
